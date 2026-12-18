@@ -1,0 +1,32 @@
+# Optional: base directory under which the RUN-* directories are created
+# (a cluster work area; large simulation output should not live in the
+# home directory). Default when unset: the directory submit_runs.py is
+# invoked from. A convenience symlink 'work -> <run_base_dir>' is kept at
+# the repository root, so the runs can be reached as ./work/RUN-*/ from here.
+# run_base_dir: "/path/to/your/work-area/"
+
+experiments:
+  - name: sand_100
+    nsimulations: 100
+    input_file_dir: "./opmflow-input-file/"
+    model_script: "./models/gaussian_model_4m.py"
+
+  - name: layered_70_30
+    nsimulations: 100
+    input_file_dir: "./opmflow-input-file/"
+    model_script: "./models/gaussian_model_4m.py"
+
+  - name: layered_90_10
+    nsimulations: 100
+    input_file_dir: "./opmflow-input-file/"
+    model_script: "./models/gaussian_model_4m.py"
+
+  - name: stable_70_30
+    nsimulations: 100
+    input_file_dir: "./opmflow-input-file/"
+    model_script: "./models/gaussian_model_4m.py"
+
+  - name: stable_90_10
+    nsimulations: 100
+    input_file_dir: "./opmflow-input-file/"
+    model_script: "./models/gaussian_model_4m.py"

@@ -1,0 +1,237 @@
+-- This reservoir simulation deck is made available under the Open Database
+-- License: http://opendatacommons.org/licenses/odbl/1.0/. Any rights in
+-- individual contents of the database are licensed under the Database Contents
+-- License: http://opendatacommons.org/licenses/dbcl/1.0/
+
+-- Copyright (C) 2021 NORCE
+
+----------------------------------------------------------------------------
+RUNSPEC
+----------------------------------------------------------------------------
+TITLE
+   CO2STORE
+
+DIMENS 
+100 100 13  /
+
+ENDSCALE 
+        NODIR REVERS 1* 1* /
+        
+EQLDIMS
+/
+
+TABDIMS
+/
+
+--OIL
+WATER
+GAS
+CO2STORE
+--DISGAS
+--DIFFUSE
+--THERMAL
+
+METRIC
+
+START
+   1 'JAN' 2026 /
+
+WELLDIMS
+   1 10 1 1 /
+
+UNIFIN
+UNIFOUT
+
+----------------------------------------------------------------------------
+GRID
+----------------------------------------------------------------------------
+
+INIT
+
+DX
+ 130000*0.1 /
+
+DY
+ 130000*0.1 /
+
+DZ
+ 100000*0.1 30000*1 /
+ 
+TOPS
+ 10000*1500 /
+
+ACTNUM
+ 130000*1 /
+
+MINPV
+ 0.000001 /
+ 
+INCLUDE
+ PORO_4m.INC /
+ 
+INCLUDE
+ PERM_4m.INC /
+ 
+JFUNC
+-- Gas saturation (Sg) Gas relative permeability (Krg) Water relative permeability (Krw) Gas-water capillary pressure (Pcgw)
+ WATER   33.0    1*      0.5     0.5     XY /
+----------------------------------------------------------------------------
+PROPS
+----------------------------------------------------------------------------
+
+ROCK
+  1.0 1e-6 /
+
+INCLUDE 
+ SGWFN_table_linear.dat /
+
+--SGOF
+--0     0       1       0.0
+--1     0       0.0 /
+
+SALINITY -- Calculated in "PC curve estimator co2dbase_JF_new.xlsx"
+ 0.573/ --33.46 g/l  -> 33.46 g/kg -> 0.573 mol/g
+
+----------------------------------------------------------------------------
+SOLUTION
+---------------------------------------------------------------------------
+
+--EQUIL
+-- 0 200 1000 0 0 0 1 1 0 / -- Standard methodology
+
+SWAT
+ 100000*1.0 20000*0.0 10000*1.0 /
+
+--SGAS
+-- 100000*0.0 20000*1.0 10000*0.0 /
+
+PRESSURE
+ 130000*163 /
+    
+RTEMPVD
+  0 57.5 -- Assuming typical geothermal gradients in the North Sea
+  100 57.5
+/
+
+RSVD
+  0 0.0
+  100 0.0 /
+
+RPTRST
+ 'BASIC=2' 'ALLPROPS'/
+        
+----------------------------------------------------------------------------    
+SUMMARY
+----------------------------------------------------------------------------
+
+BGSAT -- CO2 saturation
+/
+
+BWSAT -- Brine saturation
+/
+
+BGPR -- Gas-phase pressure
+/
+
+BWPR -- Water-phase pressure
+/
+
+BGKR -- Gas relative permeability
+/
+
+BWKR -- Water relative permeability
+/
+
+----------------------------------------------------------------------------
+SCHEDULE
+----------------------------------------------------------------------------
+
+RPTRST
+ 'BASIC=2' 'ALLPROPS'/
+
+-- Terminate the simulation as soon as CO2 breakthrough occurs in the top
+-- layer: any cell in layer k=1 with SGAS > 1e-2 (the same condition and the
+-- same restart data that the post-processing scripts use to define
+-- breakthrough). The script runs once per report step through OPM Flow's
+-- embedded Python (PYACTION) and inserts EXIT when breakthrough is
+-- reached, which stops the simulation cleanly at the start of the next
+-- report step. NOTE: requires an OPM Flow build with embedded Python and
+-- the python3-opm-common package installed in the container (see
+-- opmflow-python.def in the repository root); without it, flow aborts.
+PYACTION
+   'BREAKTHROUGH_EXIT' 'UNLIMITED' /
+   'breakthrough_exit.py' /
+
+-- Explicit TUNING cards (same values as opmflow-input-file/EQUIL_breakthrough.DATA).
+-- flow runs with --enable-tuning=true; enabling tuning without an explicit card
+-- would activate the ECLIPSE defaults, whose TSMINZ = 0.1 day cut floor aborts
+-- this deck's migration transient (solver failure right after the timestep
+-- schedule ramps to 1-day steps, around day 12-27). All eight items are given
+-- explicitly: the internal timestep may be cut down to TSMINZ = 1E-6 days and is
+-- hard-capped at TSMAXZ = 0.05 days for bounded error, as in the production runs.
+
+TUNING
+-- TSINIT  TSMAXZ  TSMINZ  TSMCHP  TSFMAX  TSFMIN  TSFCNV  TFDIFF
+   0.0001  0.05    1E-6    0.15    3.0     0.3     0.33    1.25 /
+/
+/
+
+TSTEP
+ 10*0.0001
+/
+
+TSTEP
+ 300*0.001
+/
+
+TSTEP
+ 100*0.001
+/
+
+TSTEP
+ 100*0.01
+/
+
+TSTEP
+ 100*0.1
+/
+
+-- Day 11.401 onward: 1-day report steps with the internal timestep still
+-- hard-capped at 0.05 days through the migration window (the stretch that
+-- the ECLIPSE-default TSMINZ = 0.1 day floor used to abort).
+
+TUNING
+-- TSINIT  TSMAXZ  TSMINZ  TSMCHP  TSFMAX  TSFMIN  TSFCNV  TFDIFF
+   0.05    0.05    1E-6    0.15    3.0     0.3     0.33    1.25 /
+/
+/
+
+TSTEP
+ 100*1
+/
+
+-- Tail: release the timestep cap for the coarse blocks
+
+TUNING
+-- TSINIT  TSMAXZ  TSMINZ  TSMCHP  TSFMAX  TSFMIN  TSFCNV  TFDIFF
+   10      50      1E-6    0.15    3.0     0.3     0.33    1.25 /
+/
+/
+
+TSTEP
+ 100*10
+/
+
+TSTEP
+ 100*50
+/
+
+TSTEP
+ 365*10
+/
+
+--TSTEP
+--730*10
+--/
+
+END

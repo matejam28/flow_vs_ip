@@ -1,0 +1,254 @@
+-- This reservoir simulation deck is made available under the Open Database
+-- License: http://opendatacommons.org/licenses/odbl/1.0/. Any rights in
+-- individual contents of the database are licensed under the Database Contents
+-- License: http://opendatacommons.org/licenses/dbcl/1.0/
+
+-- Copyright (C) 2021 NORCE
+
+----------------------------------------------------------------------------
+RUNSPEC
+----------------------------------------------------------------------------
+TITLE
+   CO2STORE
+
+DIMENS 
+100 100 13  /
+
+ENDSCALE 
+	NODIR REVERS 1* 1* /
+	
+EQLDIMS
+/
+
+TABDIMS
+/
+
+--OIL
+WATER
+GAS
+CO2STORE
+--DISGAS
+--DIFFUSE
+--THERMAL
+
+METRIC
+
+START
+   1 'JAN' 2026 /
+
+WELLDIMS
+   1 10 1 1 /
+
+UNIFIN
+UNIFOUT
+
+----------------------------------------------------------------------------
+GRID
+----------------------------------------------------------------------------
+
+INIT
+
+DX
+ 130000*0.1 /
+
+DY
+ 130000*0.1 /
+
+DZ
+ 100000*0.1 30000*1 /
+ 
+TOPS
+ 10000*1500 /
+
+ACTNUM
+ 130000*1 /
+
+MINPV
+ 0.000001 /
+ 
+INCLUDE
+ PORO_4m.INC /
+ 
+INCLUDE
+ PERM_4m.INC /
+ 
+JFUNC
+-- Gas saturation (Sg) Gas relative permeability (Krg) Water relative permeability (Krw) Gas-water capillary pressure (Pcgw)
+ WATER   33.0    1*      0.5     0.5     XY /
+----------------------------------------------------------------------------
+PROPS
+----------------------------------------------------------------------------
+
+ROCK
+  1.0 1e-6 /
+
+INCLUDE 
+ SGWFN_table.dat /
+
+--SGOF
+--0	0	1	0.0
+--1 	0 	0.0 /
+
+SALINITY -- Calculated in "PC curve estimator co2dbase_JF_new.xlsx"
+ 0.573/ 33.46 g/l  -> 33.46 g/kg -> 0.573 mol/g
+
+----------------------------------------------------------------------------
+SOLUTION
+---------------------------------------------------------------------------
+
+--EQUIL
+-- 0 200 1000 0 0 0 1 1 0 / -- Standard methodology
+
+SWAT
+ 100000*1.0 20000*0.0 10000*1.0 /
+
+--SGAS
+-- 100000*0.0 20000*1.0 10000*0.0 /
+
+PRESSURE
+--130000*250 / -- in bar ? --> Lithostatic pressure from Sleipner (Singh et al., 2010): 17 MPa/km --> cca. 25 MPa/1500m
+130000*163 / -- HYDROSTATIC pressure 
+ 
+RTEMPVD
+  0 57.5 -- Assuming typical geothermal gradients in the North Sea
+  100 57.5
+/
+
+RSVD
+  0 0.0
+  100 0.0 /
+
+RPTRST
+ 'BASIC=2' 'ALLPROPS'/
+	
+----------------------------------------------------------------------------	
+SUMMARY
+----------------------------------------------------------------------------
+-----------------------------------------------------------------------
+
+BGSAT -- CO2 saturation
+/
+
+BWSAT -- Brine saturation
+/
+
+BGPR -- Gas-phase pressure
+/
+
+BWPR -- Water-phase pressure
+/
+
+BGKR -- Gas relative permeability
+/
+
+BWKR -- Water relative permeability
+/
+
+----------------------------------------------------------------------------
+SCHEDULE
+----------------------------------------------------------------------------
+
+RPTRST
+ 'BASIC=2' 'ALLPROPS'/
+
+-- Terminate the simulation as soon as CO2 breakthrough occurs in the top
+-- layer: any cell in layer k=1 with SGAS > 1e-2 (the same condition and the
+-- same restart data that the post-processing scripts use to define
+-- breakthrough). The script runs once per report step through OPM Flow's
+-- embedded Python (PYACTION) and inserts EXIT when breakthrough is
+-- reached, which stops the simulation cleanly at the start of the next
+-- report step. NOTE: requires an OPM Flow build with embedded Python and
+-- the python3-opm-common package installed in the container (see
+-- opmflow-python.def in the repository root); without it, flow aborts.
+PYACTION
+   'BREAKTHROUGH_EXIT' 'UNLIMITED' /
+   'breakthrough_exit.py' /
+
+-- The time schedule is built for autonomous runs that terminate at CO2
+-- breakthrough in the top layer (see breakthrough_exit.py above):
+--
+--   Phase 1 (fixed, fine): tiny timesteps resolve the initial
+--     out-of-equilibrium transient and give fine-grained breakthrough
+--     detection in the window where breakthrough is expected
+--     (day 0 - 11.4).
+--
+--   Phase 2 (adaptive, error-capped): 1-day report steps for daily
+--     restart output, while the internal timestep is chosen
+--     automatically by flow's adaptive time stepping (pid+newton
+--     controller) and hard-capped at 0.05 days through TUNING(TSMAXZ).
+--     Runs autonomously at bounded error if breakthrough comes later
+--     than expected (day 11.4 - 376.4).
+--
+--   Tail (coarse fallback): if breakthrough never occurs, the original
+--     ~27 year horizon is completed with large steps.
+--
+-- The TUNING keyword is only honored when flow runs with
+-- --enable-tuning=true (set in submit_runs.py). Without the flag,
+-- TUNING is ignored and phase 2 degrades gracefully to 1-day timesteps.
+-- All eight TUNING items are given explicitly because enabling TUNING
+-- also activates the ECLIPSE defaults (e.g. TSMINZ = 0.1 days), which
+-- would otherwise abort the fine and chopped timesteps of phase 1.
+
+TUNING
+-- TSINIT  TSMAXZ  TSMINZ  TSMCHP  TSFMAX  TSFMIN  TSFCNV  TFDIFF
+   0.0001  0.05    1E-6    0.15    3.0     0.3     0.33    1.25 /
+/
+/
+
+-- Phase 1: fixed fine timesteps (day 0 - 11.401)
+TSTEP
+ 10*0.0001
+/
+
+TSTEP
+ 300*0.001
+/
+
+TSTEP
+ 100*0.001
+/
+
+TSTEP
+ 100*0.01
+/
+
+TSTEP
+ 200*0.05
+/
+
+-- Phase 2: 1-day report steps, adaptive internal timestep <= 0.05 days
+-- (day 11.401 - 376.401)
+TUNING
+-- TSINIT  TSMAXZ  TSMINZ  TSMCHP  TSFMAX  TSFMIN  TSFCNV  TFDIFF
+   0.05    0.05    1E-6    0.15    3.0     0.3     0.33    1.25 /
+/
+/
+
+TSTEP
+ 365*1
+/
+
+-- Tail: release the timestep cap, complete the ~27 year horizon
+TUNING
+-- TSINIT  TSMAXZ  TSMINZ  TSMCHP  TSFMAX  TSFMIN  TSFCNV  TFDIFF
+   10      50      1E-6    0.15    3.0     0.3     0.33    1.25 /
+/
+/
+
+TSTEP
+ 100*10
+/
+
+TSTEP
+ 100*50
+/
+
+TSTEP
+ 365*10
+/
+
+--TSTEP
+--730*10
+--/
+
+END

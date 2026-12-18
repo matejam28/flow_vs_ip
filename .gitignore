@@ -1,0 +1,20 @@
+# Python byte cache
+__pycache__/
+*.pyc
+
+# Convenience symlink to the run output area (created by submit_runs.py)
+work
+
+# Cluster-side virtual environment (created on the cluster, never committed)
+venv/
+
+# Run directories (created by submit_runs.py / submit_all.py in the run
+# area; a stray one in the repository root is never committed)
+RUN-*/
+
+# Container image: built from opmflow-python.def, far above GitHub's
+# 100 MB file limit (see the README's container section)
+opmflow.sif
+
+# Jupyter autosaves
+.ipynb_checkpoints/

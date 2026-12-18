@@ -1,0 +1,43 @@
+Bootstrap: docker
+From: openporousmedia/opmreleases@sha256:18c497f6a918c160cd290081d4163abf6e2c349797e18e3b5669c9095044adff
+
+# Same base image as the existing opmflow.sif (digest-pinned =
+# byte-reproducible), plus the Python modules (opm, opm_embedded, numpy)
+# required by the PYACTION keyword that
+# opmflow-input-file/EQUIL_breakthrough.DATA uses to terminate the
+# simulation at CO2 breakthrough.
+#
+# The stock opmreleases image ships flow built WITH embedded Python
+# support, but without the python3-opm-common package installed. Without
+# it, flow aborts on ANY deck containing PYACTION with
+#   "Problem with keyword PYACTION ... std::exception"
+# (the keyword is fatal, not ignored).
+#
+# IMPORTANT: the version pin below MUST match the OPM release in the base
+# image (2026.04). When the OPM PPA publishes a newer release (e.g.
+# 2026.10), an unpinned "apt-get install python3-opm-common" upgrades
+# libopm-common, and apt then REMOVES libopm-simulators-bin -- the package
+# containing the flow binary -- to resolve the broken dependency. The
+# --no-remove flag makes apt abort instead of ever removing a package,
+# so a broken build fails loudly rather than producing a container
+# without flow.
+#
+# Rebuild the container with:
+#   apptainer build opmflow.sif opmflow-python.def
+#
+# (The image already has the ppa:opm/ppa repository configured, so apt
+# installs the python package matching the flow release in the image.)
+
+%post
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y --no-install-recommends --no-remove \
+        python3-opm-common=2026.04-1~noble
+    apt-get clean
+    rm -rf /var/lib/apt/lists/*
+
+%test
+    # Fails the build if the flow binary or the Python bindings are
+    # missing or broken.
+    flow --version
+    python3 -c "import opm.io.ecl, numpy, opm_embedded; print('python bindings OK')"
